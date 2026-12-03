@@ -116,7 +116,8 @@ flowchart TB
 ```
 
 1. **Standalone module.** Make Benders a standalone module inside the Xpansion repository and create a local vcpkg port
-   for it.
+   for it. Prerequisite: the migration of the solver interface to OR-Tools MathOpt ([024]) is finished, so the module
+   has its final solver layer and depends only on or-tools v9.15-rte, like Simulator.
 2. **Registry port.** Add the Benders port to
    [antares-vcpkg-registry](https://github.com/AntaresSimulatorTeam/antares-vcpkg-registry), with Benders still inside
    the Xpansion repository, and make Xpansion use it.
@@ -169,8 +170,8 @@ launcher. The proposed owner is a starting point; the last column is for the tea
 | `gems` step (problem generator followed by Benders) | `gems_driver.py` | Simulator, once it calls Benders (phase 4) | To decide |
 | Benders solvers: sequential, MPI, by batch, micro-iterations, in-memory compact subproblems | `src/cpp/benders` | Benders repository | To decide |
 | Master merge and merged-problem export | `exe/merge_master`, `exe/merge` | Benders repository | To decide |
-| Multi-solver interface (Cbc, Clp, Xpress and others) | `src/cpp/multisolver_interface` | Benders repository | To decide |
-| Presolve step | `src/cpp/presolve`, `presolve_driver.py` | Benders repository or tooling | To decide |
+| Multi-solver interface (Cbc, Clp, Xpress and others) | `src/cpp/multisolver_interface` | Benders repository, migrated to OR-Tools MathOpt before phase 1 ([024]); the legacy backends stay in Xpansion as `legacy_solvers` | To decide |
+| Presolve step | `src/cpp/presolve`, `presolve_driver.py` | Tooling, on `legacy_solvers` (proposed in [024]: it needs Xpress-only presolve maps that MathOpt lacks) | To decide |
 | Sensitivity analysis | `src/cpp/sensitivity`, `sensitivity_driver.py` | Tooling on top of Benders | To decide |
 | Study update (writes optimal capacities back to the Antares study) | `src/cpp/study-updater`, `study_updater_driver.py` | Tooling | To decide |
 | Input checks (candidates, chronicles, link profiles) | `input_checker.py`, `chronicles_checker.py`, `profile_link_checker.py`, `split_link_profile.py` | Simulator or tooling | To decide |
