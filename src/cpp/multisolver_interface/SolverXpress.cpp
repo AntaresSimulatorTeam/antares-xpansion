@@ -7,6 +7,7 @@
 #include <numeric>
 #include <set>
 #include <utility>
+#include <cstdlib> 
 
 #include "antares-xpansion/xpansion_interfaces/StringManip.h"
 
@@ -676,6 +677,21 @@ int SolverXpress::solve_mip()
 {
     int lp_status;
     int status(0);
+
+    // EXPERIMENT: limit the number of integer solutions found by branch and bound.
+    // Set here (not in init) so that parameters restored from .svf files don't override it.
+    int max_mip_sol = 0;  // 0 = Xpress default = no limit
+    if (_max_mip_sol_override >= 0)
+    {
+        max_mip_sol = _max_mip_sol_override;  // forced by the caller (e.g. Benders anti-stalling)
+    }
+    else if (const char* env = std::getenv("XPANSION_XPRS_MAXMIPSOL"))
+    {
+        max_mip_sol = std::atoi(env);
+    }
+    status = XPRSsetintcontrol(_xprs, XPRS_MAXMIPSOL, max_mip_sol);
+    zero_status_check(status, "set MAXMIPSOL", LOGLOCATION);
+    
     status = XPRSmipoptimize(_xprs, "");
     zero_status_check(status, "solve problem as MIP", LOGLOCATION);
 
@@ -685,6 +701,19 @@ int SolverXpress::solve_mip()
 
     if (xprs_status == XPRS_MIP_OPTIMAL)
     {
+        lp_status = OPTIMAL;
+    }
+    // EXPERIMENT: an integer solution was found but optimality not proven
+    // (MAXMIPSOL reached). Reported as OPTIMAL so Benders continues; the lower
+    // bound must then come from get_mip_best_bound(), not get_mip_value().
+    else if (xprs_status == XPRS_MIP_SOLUTION && max_mip_sol > 0)
+    {
+        // The MIP search was interrupted (MAXMIPSOL reached): Xpress leaves the
+        // problem in its presolved state (fewer rows/cols). Postsolve it so that
+        // get_ncols(), get_mip_sol(), add rows, etc. work on the original problem.
+        // The incumbent solution and the best bound stay available after postsolve.
+        status = XPRSpostsolve(_xprs);
+        zero_status_check(status, "postsolve after interrupted MIP", LOGLOCATION);
         lp_status = OPTIMAL;
     }
     else if (xprs_status == XPRS_MIP_INFEAS)
@@ -720,6 +749,15 @@ double SolverXpress::get_mip_value() const
     double val;
     int status = XPRSgetdblattrib(_xprs, XPRS_MIPOBJVAL, &val);
     zero_status_check(status, "get MIP value", LOGLOCATION);
+    return val;
+}
+
+// EXPERIMENT 
+double SolverXpress::get_mip_best_bound() const
+{
+    double val;
+    int status = XPRSgetdblattrib(_xprs, XPRS_BESTBOUND, &val);
+    zero_status_check(status, "get MIP best bound", LOGLOCATION);
     return val;
 }
 
@@ -822,6 +860,11 @@ void SolverXpress::set_simplex_iter(int iter)
 
     status = XPRSsetintcontrol(_xprs, XPRS_LPITERLIMIT, iter);
     zero_status_check(status, "set simplex max iter", LOGLOCATION);
+}
+
+void SolverXpress::set_max_mip_solutions(int n_solutions) //EXPERIMENT: limit the number of integer solutions found by branch and bound
+{
+    _max_mip_sol_override = n_solutions;
 }
 
 void SolverXpress::save_prob(const std::filesystem::path& filename)

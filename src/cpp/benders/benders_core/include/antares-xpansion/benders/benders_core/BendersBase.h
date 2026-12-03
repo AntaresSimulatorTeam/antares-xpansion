@@ -187,6 +187,7 @@ protected:
     void ComputeInvestCost();
     virtual void compute_ub();
     virtual void get_master_value();
+    [[nodiscard]] bool IsAlreadyVisitedMasterPoint(const Point& x) const; // EXPERIMENT
     void GetSubproblemCut(SubProblemDataMap& subproblem_data_map);
     void GetSubproblemCutFast(SubProblemDataMap& subproblem_data_map);
     std::shared_ptr<SubproblemWorker> makeSubproblemWorker(
@@ -375,6 +376,8 @@ private:
     Output::SolutionData outer_loop_solution_data_;
     SubproblemBasisCache subproblem_basis_cache_;
     std::shared_ptr<ICommunicationStrategy> communication_strategy_;
+    std::vector<Point> visited_master_points_;  // EXPERIMENT: anti-stalling with MAXMIPSOL
+    int nb_master_full_resolves_ = 0;           // EXPERIMENT: count of forced full solves
 
     int rank_;
 };

@@ -394,7 +394,33 @@ void BendersBase::get_master_value()
                  _data.single_subpb_costs_under_approx,
                  _data.master_only_vars_out); /*Get the optimal variables of the
                                                             Master Problem*/
-    _master->get_value(_data.lb);             /*Get the optimal value of the Master Problem*/
+
+    // EXPERIMENT (MAXMIPSOL): if the master was stopped early and returned a point already
+    // sent to the subproblems, the cut built there won't cut it off -> Benders would stall.
+    // Re-solve this iteration's master to optimality (no solution limit).
+    if (IsAlreadyVisitedMasterPoint(_data.x_out))
+    {
+        ++nb_master_full_resolves_;
+        _logger->display_message("\tMaster returned an already visited point: re-solving "
+                                 "master to optimality (full re-solve #"
+                                 + std::to_string(nb_master_full_resolves_) + ")");
+        _master->_solver->set_max_mip_solutions(0);   // no limit
+        _master->solve(_data.master_status,
+                       _options.OUTPUTROOT,
+                       _options.LAST_MASTER_MPS + MPS_SUFFIX,
+                       _writer);
+        _master->_solver->set_max_mip_solutions(-1);  // back to env var behaviour
+        _master->get(_data.x_out,
+                     _data.overall_subpb_cost_under_approx,
+                     _data.single_subpb_costs_under_approx,
+                     _data.master_only_vars_out);
+    }
+    visited_master_points_.push_back(_data.x_out);
+
+    // EXPERIMENT: an early-stopped master gives a weaker bound: keep the best one
+    double iteration_lb;
+    _master->get_value(iteration_lb);
+    _data.lb = (std::max)(_data.lb, iteration_lb);
 
     for (const auto& pairIdName: _master->_id_to_name)
     {
@@ -407,6 +433,33 @@ void BendersBase::get_master_value()
     }
 
     _data.timer_master = timer_master.elapsed();
+}
+
+/*!
+ *  \brief EXPERIMENT: true if x matches (within MASTER_SOLUTION_TOLERANCE on every
+ *  candidate) a point previously returned by the master
+ */
+bool BendersBase::IsAlreadyVisitedMasterPoint(const Point& x) const
+{
+    for (const auto& visited: visited_master_points_)
+    {
+        bool same_point = true;
+        for (const auto& [name, value]: x)
+        {
+            auto it = visited.find(name);
+            if (it == visited.end()
+                || std::abs(value - it->second) > _options.MASTER_SOLUTION_TOLERANCE)
+            {
+                same_point = false;
+                break;
+            }
+        }
+        if (same_point)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 void BendersBase::DeactivateIntegrityConstraints() const

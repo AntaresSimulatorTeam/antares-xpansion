@@ -27,7 +27,7 @@ void Worker::get_value(double& lb) const
 {
     if (_is_master && _solver->get_n_integer_vars() > 0)
     {
-        lb = _solver->get_mip_value();
+        lb = _solver->get_mip_best_bound(); //EXPERIMENT : change get_mip_value() en get_mip_best_bound()
     }
     else
     {

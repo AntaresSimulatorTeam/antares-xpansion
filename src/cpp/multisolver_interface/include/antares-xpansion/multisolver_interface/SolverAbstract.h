@@ -810,6 +810,15 @@ public:
     virtual double get_mip_value() const = 0;
 
     /**
+     * @brief Best bound proven by branch and bound (valid lower bound for a min problem).
+     *        Defaults to the MIP objective value for solvers that don't override it.
+     */
+    virtual double get_mip_best_bound() const
+    {
+        return get_mip_value();
+    }
+    
+    /**
      * @brief Get the optimal value of a LP problem (available after method
      * "solve_lp" )
      *
@@ -882,6 +891,16 @@ public:
      * @param iter: maximum number of simplex iterations
      */
     virtual void set_simplex_iter(int iter) = 0;
+
+    /**
+     * @brief EXPERIMENT: override the limit on the number of integer solutions of the
+     * branch and bound. -1 = use the default behaviour (env var XPANSION_XPRS_MAXMIPSOL),
+     * 0 = no limit (solve to optimality), n > 0 = stop after n integer solutions.
+     */
+    virtual void set_max_mip_solutions(int n_solutions)
+    {
+        // Not supported by default: ignored
+    }
 
     /**
      * @brief Mark indices to keep during presolve (to be implemented by derived classes)

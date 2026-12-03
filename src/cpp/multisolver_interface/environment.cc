@@ -83,6 +83,7 @@ std::function<int(XPRSprob prob, int type, const char names[], int first, int la
 std::function<int(XPRSprob prob, int rowmap[], int colmap[])> XPRSgetpresolvemap = nullptr;
 std::function<int(XPRSprob prob, const char* flags)> XPRSlpoptimize = nullptr;
 std::function<int(XPRSprob prob, const char* flags)> XPRSmipoptimize = nullptr;
+std::function<int(XPRSprob prob)> XPRSpostsolve = nullptr; //EXPERIMENT
 std::function<int(void)> XPRSfree = nullptr;
 std::function<int(XPRSprob* p_prob)> XPRScreateprob = nullptr;
 std::function<int(XPRSprob prob,
@@ -197,6 +198,7 @@ bool XpressLoader::LoadXpressFunctions(Solver::DynamicLibrary* xpress_dynamic_li
     xpress_dynamic_library->GetFunction(&XPRSlpoptimize, "XPRSlpoptimize");
     xpress_dynamic_library->GetFunction(&XPRSgetpresolvemap, "XPRSgetpresolvemap");
     xpress_dynamic_library->GetFunction(&XPRSmipoptimize, "XPRSmipoptimize");
+    xpress_dynamic_library->GetFunction(&XPRSpostsolve, "XPRSpostsolve"); //EXPERIMENT
     xpress_dynamic_library->GetFunction(&XPRSfree, "XPRSfree");
     xpress_dynamic_library->GetFunction(&XPRSloadlp, "XPRSloadlp");
     xpress_dynamic_library->GetFunction(&XPRScreateprob, "XPRScreateprob");

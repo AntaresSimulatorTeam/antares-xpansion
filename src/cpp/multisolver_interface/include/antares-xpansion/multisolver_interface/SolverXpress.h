@@ -211,6 +211,7 @@ public:
     */
     void get_basis(int* rstatus, int* cstatus) const override;
     double get_mip_value() const override;
+    double get_mip_best_bound() const override; //EXPERIMENT
     double get_lp_value() const override;
     int get_splex_num_of_ite_last() const override;
     void get_lp_sol(double* primals, double* duals, double* reduced_costs) const override;
@@ -229,11 +230,13 @@ public:
     void set_threads(int n_threads) override;
     void set_optimality_gap(double gap) override;
     void set_simplex_iter(int iter) override;
+    void set_max_mip_solutions(int n_solutions) override; // EXPERIMENT
 
 public:
     std::ofstream _log_stream;
 
 private:
+    int _max_mip_sol_override = -1; // EXPERIMENT: -1 = use env var XPANSION_XPRS_MAXMIPSOL
     std::vector<std::string> get_names(int type, int n_elements) const;
     std::vector<std::string> get_names(int type, int first, int last) const;
 };

@@ -455,6 +455,7 @@ extern std::function<int(XPRSprob prob, int type, const char names[], int first,
 extern std::function<int(XPRSprob prob, int rowmap[], int colmap[])> XPRSgetpresolvemap;
 extern std::function<int(XPRSprob prob, const char* flags)> XPRSlpoptimize;
 extern std::function<int(XPRSprob prob, const char* flags)> XPRSmipoptimize;
+extern std::function<int(XPRSprob prob)> XPRSpostsolve; //EXPERIMENT
 extern std::function<int(void)> XPRSfree;
 extern std::function<int(XPRSprob prob, const char* probname, int ncols, int nrows, const char rowtype[], const double rhs[], const double rng[], const double objcoef[], const int start[], const int collen[], const int rowind[], const double rowcoef[], const double lb[], const double ub[])> XPRSloadlp;
 extern std::function<int(XPRSprob prob)> XPRSdestroyprob;
