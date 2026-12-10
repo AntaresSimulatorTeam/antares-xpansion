@@ -187,6 +187,14 @@ void UserFile::LogAtSwitchToInteger()
     _file.flush();
 }
 
+// EXPERIMENT
+void UserFile::LogAtIntegerInOutStabilization()
+{
+    _file << PrefixMessage(LogUtils::LOGLEVEL::INFO, CONTEXT)
+          << "--- All candidates are integer, use integer in-out stabilization" << std::endl;
+    _file.flush();
+}
+
 void UserFile::cumulative_number_of_sub_problem_solved(int number)
 {
     _file << PrefixMessage(LogUtils::LOGLEVEL::INFO, CONTEXT) << indent_1

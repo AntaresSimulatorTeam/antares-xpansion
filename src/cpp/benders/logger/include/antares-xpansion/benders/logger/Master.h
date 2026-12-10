@@ -61,6 +61,7 @@ public:
     void restart_best_iterations_infos(const LogData& best_iterations_data) override;
     void LogAtInitialRelaxation() override;
     void LogAtSwitchToInteger() override;
+    void LogAtIntegerInOutStabilization() override; // EXPERIMENT
     void cumulative_number_of_sub_problem_solved(int number) override;
 
 private:

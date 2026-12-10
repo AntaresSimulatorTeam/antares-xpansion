@@ -228,6 +228,11 @@ public:
 
     virtual void LogAtSwitchToInteger() = 0;
 
+    // EXPERIMENT : default empty implementation to keep other loggers (and test doubles) unchanged
+    virtual void LogAtIntegerInOutStabilization()
+    {
+    }
+
     virtual void cumulative_number_of_sub_problem_solved(int number) = 0;
 
     const std::string CONTEXT = "Benders";

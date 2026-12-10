@@ -42,6 +42,31 @@ WorkerMaster::WorkerMaster(const VariableMap& variable_map,
     _set_alpha_var();
     _set_nb_units_var_ids();
     _set_master_only_var_ids();
+    _set_all_candidates_integer(); // EXPERIMENT
+}
+
+// EXPERIMENT : must be called before any relaxation of the master
+void WorkerMaster::_set_all_candidates_integer()
+{
+    _all_candidates_integer = !_name_to_id.empty();
+    for (const auto var_id: _name_to_id | std::views::values)
+    {
+        char col_type;
+        _solver->get_col_type(&col_type, var_id, var_id);
+        if (col_type != 'I' && col_type != 'B')
+        {
+            _all_candidates_integer = false;
+            return;
+        }
+    }
+}
+
+// EXPERIMENT
+std::vector<int> WorkerMaster::GetSubproblemCostsVarIds() const
+{
+    std::vector<int> ids(_id_single_subpb_costs_under_approx);
+    ids.push_back(_id_alpha);
+    return ids;
 }
 
 /*!

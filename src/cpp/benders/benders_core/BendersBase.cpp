@@ -1,6 +1,7 @@
 #include "antares-xpansion/benders/benders_core/BendersBase.h"
 
 #include <chrono>
+#include <cmath> // EXPERIMENT
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -298,7 +299,7 @@ void BendersBase::UpdateTrace()
 bool BendersBase::is_initial_relaxation_requested() const
 {
     return (_options.MASTER_FORMULATION == MasterFormulation::INTEGER
-            && _options.SEPARATION_PARAM < 1);
+            && _options.SEPARATION_PARAM < 1 && !integer_in_out_); // EXPERIMENT : && !integer_in_out_
 }
 
 bool BendersBase::SwitchToIntegerMaster(bool is_relaxed) const
@@ -322,6 +323,7 @@ void BendersBase::ResetDataPostRelaxation()
 
 void BendersBase::HandleInitialMasterRelaxation()
 {
+    InitStabilizationMode(); // EXPERIMENT : must be called before is_initial_relaxation_requested
     if (_options.MASTER_FORMULATION == MasterFormulation::RELAXED)
     {
         DeactivateIntegrityConstraints();
@@ -421,6 +423,12 @@ void BendersBase::ActivateIntegrityConstraints() const
 
 void BendersBase::ComputeXCut()
 {
+    // EXPERIMENT
+    if (integer_in_out_)
+    {
+        ComputeIntegerXCut();
+        return;
+    }
     if (_data.it == 1)
     {
         _data.x_in = _data.x_out;
@@ -444,6 +452,97 @@ void BendersBase::ComputeXCut()
         }
     }
     roundXCut();
+}
+
+/*!
+ *  \brief EXPERIMENT : choose between relaxed and integer in-out stabilization
+ *
+ *  Integer in-out is used when the master is integer, SEPARATION_PARAM < 1 and every candidate
+ *  (structure.txt variable) is integer. In that case, the master is never relaxed.
+ */
+void BendersBase::InitStabilizationMode()
+{
+    integer_in_out_ = false;
+    integer_projector_.reset();
+    visited_integer_points_.clear();
+    if (!_master || !IsIntegerInOutSupported()
+        || _options.MASTER_FORMULATION != MasterFormulation::INTEGER
+        || _options.SEPARATION_PARAM >= 1 || !_master->AreAllCandidatesInteger())
+    {
+        return;
+    }
+    integer_projector_ = std::make_unique<IntegerInOutProjector>(*_master);
+    integer_in_out_ = true;
+    _logger->LogAtIntegerInOutStabilization();
+}
+
+/*!
+ *  \brief EXPERIMENT : integer in-out separation point
+ *
+ *  X = round(alpha * sum(x_out) + (1 - alpha) * sum(x_in)), then x_cut is the integer point,
+ *  feasible for the master, with sum(x_cut) = X and minimal Hamming distance to x_out.
+ */
+// EXPERIMENT : integer candidates values rounded, to compare points exactly
+static Point RoundedPoint(const Point& point)
+{
+    Point rounded;
+    for (const auto& [name, value]: point)
+    {
+        rounded.emplace(name, std::round(value));
+    }
+    return rounded;
+}
+
+void BendersBase::ComputeIntegerXCut()
+{
+    auto use_x_out = [this]()
+    {
+        _data.x_cut = _data.x_out;
+        _data.master_only_vars_cut = _data.master_only_vars_out;
+    };
+
+    if (_data.it == 1)
+    {
+        _data.x_in = _data.x_out;
+        _data.master_only_vars_in = _data.master_only_vars_out;
+        use_x_out();
+    }
+    else
+    {
+        const double alpha = _options.SEPARATION_PARAM;
+        double sum_out = 0;
+        double sum_in = 0;
+        for (const auto& [name, value]: _data.x_out)
+        {
+            sum_out += value;
+            sum_in += _data.x_in.at(name);
+        }
+        const long long target = std::llround(alpha * sum_out + (1 - alpha) * sum_in);
+
+        if (!integer_projector_->Project(_data.x_out,
+                                         _data.master_only_vars_out,
+                                         target,
+                                         _data.x_cut,
+                                         _data.master_only_vars_cut))
+        {
+            _logger->display_message(
+              "\tInteger in-out : projection problem not solved to optimality, using master "
+              "solution");
+            use_x_out();
+        }
+        // Safeguard : evaluating subproblems again at an already visited point (x_in included)
+        // brings no new cut, the master would not change and the algorithm would loop. x_out is
+        // always a safe choice : either it is new, or it was already visited and then
+        // lb >= best_ub, so the algorithm stops on the gap criterion.
+        else if (visited_integer_points_.contains(RoundedPoint(_data.x_cut)))
+        {
+            _logger->display_message(
+              "\tInteger in-out : projected point already visited, using master solution");
+            use_x_out();
+        }
+    }
+
+    visited_integer_points_.insert(RoundedPoint(_data.x_cut));
 }
 
 void BendersBase::ComputeInvestCost()

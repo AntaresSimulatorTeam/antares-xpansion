@@ -26,6 +26,12 @@ protected:
     void InitializeProblems() override;
     void BroadcastSingleSubpbCostsUnderApprox();
     void ComputeXCut() override;
+
+    // EXPERIMENT : integer in-out stabilization not implemented for benders by batch
+    [[nodiscard]] bool IsIntegerInOutSupported() const override
+    {
+        return false;
+    }
     void UpdateStoppingCriterion() override;
     bool ShouldRelaxationStop() const override;
     void BuildBatches();

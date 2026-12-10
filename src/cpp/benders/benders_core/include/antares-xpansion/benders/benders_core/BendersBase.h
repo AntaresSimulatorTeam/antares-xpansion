@@ -5,12 +5,14 @@
 #include <filesystem>
 #include <functional>
 #include <mutex>
+#include <set> // EXPERIMENT
 #include <tbb/tbb.h>
 
 #include "BendersMathLogger.h"
 #include "BendersStructsDatas.h"
 #include "CriterionComputation.h"
 #include "ICommunicationStrategy.h"
+#include "IntegerInOutProjector.h" // EXPERIMENT
 #include "SubproblemBasisCache.h"
 #include "SubproblemCut.h"
 #include "SubproblemWorker.h"
@@ -183,6 +185,17 @@ protected:
     virtual void HandleInitialMasterRelaxation();
     virtual void UpdateTrace();
     virtual void ComputeXCut();
+    // EXPERIMENT : integer in-out stabilization
+    void InitStabilizationMode();
+    [[nodiscard]] virtual bool IsIntegerInOutSupported() const
+    {
+        return true;
+    }
+    void ComputeIntegerXCut();
+    bool integer_in_out_ = false;
+    std::unique_ptr<IntegerInOutProjector> integer_projector_;
+    std::set<Point> visited_integer_points_; // x_cut already evaluated (rounded values)
+    // end EXPERIMENT
     void roundXCut();
     void ComputeInvestCost();
     virtual void compute_ub();

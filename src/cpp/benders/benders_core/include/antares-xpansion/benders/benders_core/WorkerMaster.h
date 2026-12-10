@@ -65,7 +65,19 @@ public:
         return _id_int_vars;
     }
 
+    // EXPERIMENT : true if every candidate (structure.txt variable) is integer or binary in the
+    // master problem as read from file (before any relaxation)
+    [[nodiscard]] bool AreAllCandidatesInteger() const
+    {
+        return _all_candidates_integer;
+    }
+
+    // EXPERIMENT : ids of the subproblem cost variables (overall alpha and single alphas)
+    [[nodiscard]] std::vector<int> GetSubproblemCostsVarIds() const;
+
 private:
+    bool _all_candidates_integer = false; // EXPERIMENT
+    void _set_all_candidates_integer();   // EXPERIMENT
     std::vector<int> _id_int_vars;
     std::vector<int> _id_single_subpb_costs_under_approx;
     int _id_alpha = 0;

@@ -151,6 +151,15 @@ void Master::LogAtSwitchToInteger()
     }
 }
 
+// EXPERIMENT
+void Master::LogAtIntegerInOutStabilization()
+{
+    for (auto logger: _loggers)
+    {
+        logger->LogAtIntegerInOutStabilization();
+    }
+}
+
 void Master::cumulative_number_of_sub_problem_solved(int number)
 {
     for (auto logger: _loggers)

@@ -25,6 +25,7 @@ target_sources(benders_core PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/SubproblemWorker.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/Worker.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/WorkerMaster.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/IntegerInOutProjector.cpp # EXPERIMENT
         ${CMAKE_CURRENT_SOURCE_DIR}/common.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/CriterionComputation.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/CriterionInputDataReader.cpp
@@ -58,6 +59,7 @@ target_sources(benders_core PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/include/antares-xpansion/benders/benders_core/SubproblemWorker.h
         ${CMAKE_CURRENT_SOURCE_DIR}/include/antares-xpansion/benders/benders_core/VariablesGroup.h
         ${CMAKE_CURRENT_SOURCE_DIR}/include/antares-xpansion/benders/benders_core/Worker.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/antares-xpansion/benders/benders_core/IntegerInOutProjector.h # EXPERIMENT
         ${CMAKE_CURRENT_SOURCE_DIR}/include/antares-xpansion/benders/benders_core/skeleton_coefficient_reader.h
         ${CMAKE_CURRENT_SOURCE_DIR}/include/antares-xpansion/benders/benders_core/SkeletonCoefficientSet.h
         ${CMAKE_CURRENT_SOURCE_DIR}/include/antares-xpansion/benders/benders_core/SkeletonConstraintSetLoader.h
