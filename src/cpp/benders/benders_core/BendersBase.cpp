@@ -16,6 +16,17 @@
 #include "antares-xpansion/helpers/solver_utils.h"
 #include "antares-xpansion/xpansion_interfaces/LogUtils.h"
 
+// EXPERIMENT : integer candidates values rounded, to compare points exactly
+static Point RoundedPoint(const Point& point)
+{
+    Point rounded;
+    for (const auto& [name, value]: point)
+    {
+        rounded.emplace(name, std::round(value));
+    }
+    return rounded;
+}
+
 BendersBase::BendersBase(BendersBaseOptions options,
                          Logger logger,
                          std::shared_ptr<Output::OutputWriter> writer,
@@ -263,6 +274,21 @@ void BendersBase::UpdateStoppingCriterion()
 bool BendersBase::ShouldBendersStop()
 {
     UpdateStoppingCriterion();
+    // EXPERIMENT : integer in-out, the lower bound comes from x_out. If the gap is reached but
+    // x_out has never been evaluated, do one more iteration evaluating x_out before stopping.
+    // At most one extra iteration : lb only increases and best_ub only decreases, so the gap
+    // stays reached and x_out of the extra iteration will be visited.
+    if (integer_in_out_ && _data.it >= 1
+        && (_data.stopping_criterion == StoppingCriterion::absolute_gap
+            || _data.stopping_criterion == StoppingCriterion::relative_gap)
+        && !visited_integer_points_.contains(RoundedPoint(_data.x_out)))
+    {
+        _logger->display_message(
+          "\tInteger in-out : gap reached, one more iteration to evaluate master solution");
+        _data.stopping_criterion = StoppingCriterion::empty;
+        force_x_out_next_iteration_ = true;
+        return false;
+    }
     return (_data.stopping_criterion != StoppingCriterion::empty)
            && !_data.is_in_initial_relaxation;
 }
@@ -465,6 +491,7 @@ void BendersBase::InitStabilizationMode()
     integer_in_out_ = false;
     integer_projector_.reset();
     visited_integer_points_.clear();
+    force_x_out_next_iteration_ = false;
     if (!_master || !IsIntegerInOutSupported()
         || _options.MASTER_FORMULATION != MasterFormulation::INTEGER
         || _options.SEPARATION_PARAM >= 1 || !_master->AreAllCandidatesInteger())
@@ -482,17 +509,6 @@ void BendersBase::InitStabilizationMode()
  *  X = round(alpha * sum(x_out) + (1 - alpha) * sum(x_in)), then x_cut is the integer point,
  *  feasible for the master, with sum(x_cut) = X and minimal Hamming distance to x_out.
  */
-// EXPERIMENT : integer candidates values rounded, to compare points exactly
-static Point RoundedPoint(const Point& point)
-{
-    Point rounded;
-    for (const auto& [name, value]: point)
-    {
-        rounded.emplace(name, std::round(value));
-    }
-    return rounded;
-}
-
 void BendersBase::ComputeIntegerXCut()
 {
     auto use_x_out = [this]()
@@ -505,6 +521,12 @@ void BendersBase::ComputeIntegerXCut()
     {
         _data.x_in = _data.x_out;
         _data.master_only_vars_in = _data.master_only_vars_out;
+        use_x_out();
+    }
+    else if (force_x_out_next_iteration_)
+    {
+        // Gap reached at previous iteration : evaluate x_out before stopping
+        force_x_out_next_iteration_ = false;
         use_x_out();
     }
     else

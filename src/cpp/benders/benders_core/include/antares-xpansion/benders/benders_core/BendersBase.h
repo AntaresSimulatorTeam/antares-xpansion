@@ -195,6 +195,7 @@ protected:
     bool integer_in_out_ = false;
     std::unique_ptr<IntegerInOutProjector> integer_projector_;
     std::set<Point> visited_integer_points_; // x_cut already evaluated (rounded values)
+    bool force_x_out_next_iteration_ = false; // gap reached but x_out not evaluated yet
     // end EXPERIMENT
     void roundXCut();
     void ComputeInvestCost();
