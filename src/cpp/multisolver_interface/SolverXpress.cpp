@@ -692,9 +692,15 @@ int SolverXpress::solve_mip()
     status = XPRSsetintcontrol(_xprs, XPRS_MAXMIPSOL, max_mip_sol);
     zero_status_check(status, "set MAXMIPSOL", LOGLOCATION);
 
-    // EXPERIMENT: objective cutoff, reset before every solve
-    status = XPRSsetdblcontrol(_xprs, XPRS_MIPABSCUTOFF, _mip_cutoff);
-    zero_status_check(status, "set MIPABSCUTOFF", LOGLOCATION);
+    // EXPERIMENT: objective cutoff. Only touch the control if a cutoff was requested (or must be
+    // removed): 1e40 means "no cutoff" for a minimisation but rejects every solution of a
+    // maximisation (e.g. sensitivity analysis), whose default is -1e40.
+    if (_mip_cutoff < 1e39 || _mip_cutoff_applied)
+    {
+        status = XPRSsetdblcontrol(_xprs, XPRS_MIPABSCUTOFF, _mip_cutoff);
+        zero_status_check(status, "set MIPABSCUTOFF", LOGLOCATION);
+        _mip_cutoff_applied = _mip_cutoff < 1e39;
+    }
     _infeasible_due_to_cutoff = false;
 
     status = XPRSmipoptimize(_xprs, "");

@@ -241,6 +241,7 @@ private:
     int _max_mip_sol_override = -1; // EXPERIMENT: -1 = use env var XPANSION_XPRS_MAXMIPSOL
     double _mip_cutoff = 1e40;               // EXPERIMENT: 1e40 = Xpress default = no cutoff
     bool _infeasible_due_to_cutoff = false;  // EXPERIMENT
+    bool _mip_cutoff_applied = false;        // EXPERIMENT: MIPABSCUTOFF currently set on _xprs
     std::vector<std::string> get_names(int type, int n_elements) const;
     std::vector<std::string> get_names(int type, int first, int last) const;
 };
