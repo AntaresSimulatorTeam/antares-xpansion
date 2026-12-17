@@ -162,4 +162,4 @@ For build instructions, please visit the [developer guide][developer-guide].
 
 [developer-guide]: https://antares-xpansion.readthedocs.io/en/latest/developer-guide/
 
-[user-guide]: https://antares-xpansion.readthedocs.io/en/stable/user-guide/optimization-principles/investment-problem/
+[user-guide]: https://antares-doc.readthedocs.io/en/latest/reference/xpansion-prepare-study/
