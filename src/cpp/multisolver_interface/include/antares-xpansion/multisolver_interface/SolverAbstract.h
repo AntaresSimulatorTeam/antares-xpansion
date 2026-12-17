@@ -903,6 +903,24 @@ public:
     }
 
     /**
+     * @brief EXPERIMENT: objective cutoff for the next MIP solves (minimisation): integer
+     * solutions with objective >= cutoff are rejected. 1e40 = no cutoff.
+     */
+    virtual void set_mip_cutoff(double cutoff)
+    {
+        // Not supported by default: ignored
+    }
+
+    /**
+     * @brief EXPERIMENT: true if the last MIP solve was infeasible with a cutoff set,
+     * i.e. no integer solution is better than the cutoff
+     */
+    virtual bool mip_infeasible_due_to_cutoff() const
+    {
+        return false;
+    }
+
+    /**
      * @brief Mark indices to keep during presolve (to be implemented by derived classes)
      */
     virtual void mark_indices_to_keep_presolve(int nrows, int ncols, int* rowind, int* colind) = 0;

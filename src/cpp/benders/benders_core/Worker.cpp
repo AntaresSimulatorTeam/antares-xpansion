@@ -94,6 +94,14 @@ void Worker::solve(int& lp_status,
         lp_status = _solver->solve_lp();
     }
 
+    // EXPERIMENT: master infeasible only because of the objective cutoff -> not an error,
+    // handled in BendersBase::get_master_value
+    if (_is_master && lp_status == SOLVER_STATUS::INFEASIBLE
+        && _solver->mip_infeasible_due_to_cutoff())
+    {
+        return;
+    }
+
     if (lp_status != SOLVER_STATUS::OPTIMAL)
     {
         std::filesystem::path error_file_path;

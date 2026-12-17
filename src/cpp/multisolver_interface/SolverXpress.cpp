@@ -691,7 +691,12 @@ int SolverXpress::solve_mip()
     }
     status = XPRSsetintcontrol(_xprs, XPRS_MAXMIPSOL, max_mip_sol);
     zero_status_check(status, "set MAXMIPSOL", LOGLOCATION);
-    
+
+    // EXPERIMENT: objective cutoff, reset before every solve
+    status = XPRSsetdblcontrol(_xprs, XPRS_MIPABSCUTOFF, _mip_cutoff);
+    zero_status_check(status, "set MIPABSCUTOFF", LOGLOCATION);
+    _infeasible_due_to_cutoff = false;
+
     status = XPRSmipoptimize(_xprs, "");
     zero_status_check(status, "solve problem as MIP", LOGLOCATION);
 
@@ -719,6 +724,15 @@ int SolverXpress::solve_mip()
     else if (xprs_status == XPRS_MIP_INFEAS)
     {
         lp_status = INFEASIBLE;
+        // EXPERIMENT: the master without cutoff is always feasible (alpha is free and
+        // BOUND_ALPHA keeps the best point), so infeasible here means "nothing below the cutoff"
+        if (_mip_cutoff < 1e39)
+        {
+            _infeasible_due_to_cutoff = true;
+            // like the MAXMIPSOL case: make sure cuts can be added to the original problem
+            status = XPRSpostsolve(_xprs);
+            zero_status_check(status, "postsolve after cutoff-infeasible MIP", LOGLOCATION);
+        }
     }
     else if (xprs_status == XPRS_MIP_UNBOUNDED)
     {
@@ -865,6 +879,18 @@ void SolverXpress::set_simplex_iter(int iter)
 void SolverXpress::set_max_mip_solutions(int n_solutions) //EXPERIMENT: limit the number of integer solutions found by branch and bound
 {
     _max_mip_sol_override = n_solutions;
+}
+
+// EXPERIMENT
+void SolverXpress::set_mip_cutoff(double cutoff)
+{
+    _mip_cutoff = cutoff;
+}
+
+// EXPERIMENT
+bool SolverXpress::mip_infeasible_due_to_cutoff() const
+{
+    return _infeasible_due_to_cutoff;
 }
 
 void SolverXpress::save_prob(const std::filesystem::path& filename)

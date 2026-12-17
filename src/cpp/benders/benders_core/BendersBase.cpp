@@ -1,6 +1,7 @@
 #include "antares-xpansion/benders/benders_core/BendersBase.h"
 
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -384,10 +385,37 @@ void BendersBase::get_master_value()
     {
         _master->fix_alpha(_data.best_ub);
     }
+
+    // EXPERIMENT (MIPABSCUTOFF): a visited point has a master value equal to its true cost
+    // (up to the cut error), so >= best_ub. Rejecting solutions with objective >= best_ub - gap
+    // makes the master return only new points; if none is left, the gap is reached.
+    const char* env_cutoff = std::getenv("XPANSION_MASTER_CUTOFF");
+    const bool use_cutoff = env_cutoff && std::string(env_cutoff) == "1" && _data.best_ub < 1e19;
+    // gap of UpdateStoppingCriterion; 0.999 so that lb = cutoff passes it despite rounding
+    const double cutoff_gap = 0.999
+                              * (std::max)(_options.ABSOLUTE_GAP,
+                                           _options.RELATIVE_GAP * std::abs(_data.best_ub));
+    const double cutoff = use_cutoff ? _data.best_ub - cutoff_gap : 1e40;
+    _master->_solver->set_mip_cutoff(cutoff);
+
     _master->solve(_data.master_status,
                    _options.OUTPUTROOT,
                    _options.LAST_MASTER_MPS + MPS_SUFFIX,
                    _writer);
+
+    if (use_cutoff && _data.master_status == SOLVER_STATUS::INFEASIBLE)
+    {
+        // No integer point has a master value below the cutoff: the cutoff is a valid LB
+        // and the gap is reached. Send the best known point (x_in, set in update_best_ub)
+        // once more: the subproblems re-evaluate it and ShouldBendersStop() stops.
+        _logger->display_message("\tMaster infeasible with cutoff " + std::to_string(cutoff)
+                                 + ": no new point better than best_ub - gap");
+        _data.master_status = SOLVER_STATUS::OPTIMAL;  // check_status expects OPTIMAL
+        _data.lb = (std::max)(_data.lb, cutoff);
+        _data.x_out = _data.x_in;
+        _data.timer_master = timer_master.elapsed();
+        return;
+    }
 
     _master->get(_data.x_out,
                  _data.overall_subpb_cost_under_approx,

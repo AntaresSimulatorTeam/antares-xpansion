@@ -231,12 +231,16 @@ public:
     void set_optimality_gap(double gap) override;
     void set_simplex_iter(int iter) override;
     void set_max_mip_solutions(int n_solutions) override; // EXPERIMENT
+    void set_mip_cutoff(double cutoff) override;           // EXPERIMENT
+    bool mip_infeasible_due_to_cutoff() const override;    // EXPERIMENT
 
 public:
     std::ofstream _log_stream;
 
 private:
     int _max_mip_sol_override = -1; // EXPERIMENT: -1 = use env var XPANSION_XPRS_MAXMIPSOL
+    double _mip_cutoff = 1e40;               // EXPERIMENT: 1e40 = Xpress default = no cutoff
+    bool _infeasible_due_to_cutoff = false;  // EXPERIMENT
     std::vector<std::string> get_names(int type, int n_elements) const;
     std::vector<std::string> get_names(int type, int first, int last) const;
 };
