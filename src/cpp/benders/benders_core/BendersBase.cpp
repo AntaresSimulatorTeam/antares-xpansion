@@ -506,8 +506,9 @@ void BendersBase::InitStabilizationMode()
 /*!
  *  \brief EXPERIMENT : integer in-out separation point
  *
- *  X = round(alpha * sum(x_out) + (1 - alpha) * sum(x_in)), then x_cut is the integer point,
- *  feasible for the master, with sum(x_cut) = X and minimal Hamming distance to x_out.
+ *  x_cut is on the discrete segment between x_in and x_out : candidates on which they agree are
+ *  kept, exactly k = round(alpha * |x_out - x_in|_1) steps are taken from x_in towards x_out, and
+ *  among these points the one minimizing the master objective (with cuts) is chosen.
  */
 void BendersBase::ComputeIntegerXCut()
 {
@@ -531,21 +532,17 @@ void BendersBase::ComputeIntegerXCut()
     }
     else
     {
-        const double alpha = _options.SEPARATION_PARAM;
-        double sum_out = 0;
-        double sum_in = 0;
-        for (const auto& [name, value]: _data.x_out)
-        {
-            sum_out += value;
-            sum_in += _data.x_in.at(name);
-        }
-        const long long target = std::llround(alpha * sum_out + (1 - alpha) * sum_in);
-
-        if (!integer_projector_->Project(_data.x_out,
-                                         _data.master_only_vars_out,
-                                         target,
-                                         _data.x_cut,
-                                         _data.master_only_vars_cut))
+        const bool projected = integer_projector_->Project(*_master,
+                                                           _data.x_in,
+                                                           _data.x_out,
+                                                           _options.SEPARATION_PARAM,
+                                                           _data.x_cut,
+                                                           _data.master_only_vars_cut);
+        _logger->display_message(
+          "\tInteger in-out : " + std::to_string(integer_projector_->LastStepCount())
+          + " step(s) out of " + std::to_string(std::llround(integer_projector_->LastDistance()))
+          + " between x_in and x_out");
+        if (!projected)
         {
             _logger->display_message(
               "\tInteger in-out : projection problem not solved to optimality, using master "

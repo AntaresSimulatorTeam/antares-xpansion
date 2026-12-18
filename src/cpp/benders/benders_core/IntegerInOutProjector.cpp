@@ -2,8 +2,8 @@
 
 #include "antares-xpansion/benders/benders_core/IntegerInOutProjector.h"
 
+#include <algorithm>
 #include <cmath>
-#include <numeric>
 #include <unordered_set>
 
 #include "antares-xpansion/benders/benders_core/WorkerMaster.h"
@@ -16,19 +16,14 @@ constexpr double INFINITE_BOUND = 1e20;
 
 IntegerInOutProjector::IntegerInOutProjector(const WorkerMaster& master) // EXPERIMENT
 {
+    // The clone keeps the master objective (investment costs + thetas) and the cuts already
+    // present in the master
     solver_ = std::shared_ptr<SolverAbstract>(master._solver->clone());
     solver_->set_output_log_level(0);
-    {
-        // Do not use set_obj_to_zero : SolverXpress::set_obj_to_zero has an off-by-one error
-        // (calls set_obj(.., 0, ncols) instead of ncols - 1) and SolverClp sets the row objective
-        const int ncols = solver_->get_ncols();
-        std::vector<int> all_cols(ncols);
-        std::iota(all_cols.begin(), all_cols.end(), 0);
-        solver_->chg_obj(all_cols, std::vector<double>(ncols, 0.0));
-    }
+    master_rows_synced_ = master._solver->get_nrows();
 
-    // Cuts only involve the subproblem cost variables (thetas). Freeing their upper bound
-    // (which may be fixed by BOUND_ALPHA) ensures that cuts never restrict the candidates.
+    // Free the thetas upper bound (may be fixed by BOUND_ALPHA in the master) : the projection
+    // problem must stay feasible whatever the restriction on the candidates
     const auto theta_ids = master.GetSubproblemCostsVarIds();
     if (!theta_ids.empty())
     {
@@ -56,86 +51,90 @@ IntegerInOutProjector::IntegerInOutProjector(const WorkerMaster& master) // EXPE
         master_only_is_integer_.push_back(int_ids_set.contains(id));
     }
 
-    // Distance columns : 2 per tracked variable (d+, d-), candidates first, then master-only vars
+    // Segment row : sum_i s_i x_i = k + sum_i s_i x_in_i, coefficients and rhs set in Project
     const int n_cand = static_cast<int>(candidates_.size());
-    const int n_mo = static_cast<int>(master_only_cols_.size());
-    const int n_tracked = n_cand + n_mo;
-    const int first_dist_col = solver_->get_ncols();
-
-    std::vector<double> obj(2 * n_tracked, 1.0);
-    for (int k = 2 * n_cand; k < 2 * n_tracked; ++k)
-    {
-        obj[k] = MASTER_ONLY_DISTANCE_WEIGHT;
-    }
-    solver_addcols(*solver_,
-                   obj,
-                   std::vector<int>(2 * n_tracked, 0),
-                   {},
-                   {},
-                   std::vector<double>(2 * n_tracked, 0.0),
-                   std::vector<double>(2 * n_tracked, INFINITE_BOUND),
-                   std::vector<char>(2 * n_tracked, 'C'),
-                   {});
-
-    // Rows : x_k - d+_k + d-_k = target_k (rhs set at each projection), then sum(x_cand) = X
-    std::vector<char> row_types(n_tracked + 1, 'E');
-    std::vector<double> rhs(n_tracked + 1, 0.0);
-    std::vector<int> mstart;
     std::vector<int> mclind;
-    std::vector<double> matval;
-    mstart.reserve(n_tracked + 2);
-
-    auto add_distance_row = [&](int var_col, int k)
-    {
-        mstart.push_back(static_cast<int>(mclind.size()));
-        mclind.insert(mclind.end(), {var_col, first_dist_col + 2 * k, first_dist_col + 2 * k + 1});
-        matval.insert(matval.end(), {1.0, -1.0, 1.0});
-    };
-    for (int k = 0; k < n_cand; ++k)
-    {
-        add_distance_row(candidates_[k].second, k);
-    }
-    for (int j = 0; j < n_mo; ++j)
-    {
-        add_distance_row(master_only_cols_[j], n_cand + j);
-    }
-    mstart.push_back(static_cast<int>(mclind.size()));
+    mclind.reserve(n_cand);
     for (const auto& [name, id]: candidates_)
     {
         mclind.push_back(id);
-        matval.push_back(1.0);
     }
-    mstart.push_back(static_cast<int>(mclind.size()));
-
-    const int first_row = solver_->get_nrows();
-    solver_addrows(*solver_, row_types, rhs, {}, mstart, mclind, matval);
-
-    for (int k = 0; k < n_cand; ++k)
-    {
-        candidates_distance_rows_.push_back(first_row + k);
-    }
-    for (int j = 0; j < n_mo; ++j)
-    {
-        master_only_distance_rows_.push_back(first_row + n_cand + j);
-    }
-    cardinality_row_ = first_row + n_tracked;
+    segment_coefs_.assign(n_cand, 1.0);
+    segment_row_ = solver_->get_nrows();
+    solver_addrows(*solver_, {'E'}, {0.0}, {}, {0, n_cand}, mclind, segment_coefs_);
 }
 
-bool IntegerInOutProjector::Project(const Point& x_out,
-                                    const DblVector& master_only_vars_out,
-                                    long long target_sum,
+void IntegerInOutProjector::SyncCuts(const WorkerMaster& master) // EXPERIMENT
+{
+    const SolverAbstract& master_solver = *master._solver;
+    const int master_nrows = master_solver.get_nrows();
+    if (master_nrows <= master_rows_synced_)
+    {
+        return;
+    }
+    const int first = master_rows_synced_;
+    const int last = master_nrows - 1;
+    const int n_new_rows = master_nrows - master_rows_synced_;
+
+    const int capacity = master_solver.get_nelems();
+    std::vector<int> mstart(n_new_rows + 1);
+    std::vector<int> mclind(capacity);
+    std::vector<double> matval(capacity);
+    int nels = 0;
+    master_solver.get_rows(mstart.data(), mclind.data(), matval.data(), capacity, &nels, first, last);
+    mclind.resize(nels);
+    matval.resize(nels);
+
+    std::vector<char> row_types(n_new_rows);
+    std::vector<double> rhs(n_new_rows);
+    solver_getrowtype(master_solver, row_types, first, last);
+    solver_getrhs(master_solver, rhs, first, last);
+
+    // Rows are appended after the segment row : its index does not change. Column indices are the
+    // same in the master and in the clone (no column added to the clone).
+    solver_addrows(*solver_, row_types, rhs, {}, mstart, mclind, matval);
+    master_rows_synced_ = master_nrows;
+}
+
+bool IntegerInOutProjector::Project(const WorkerMaster& master,
+                                    const Point& x_in,
+                                    const Point& x_out,
+                                    double alpha,
                                     Point& x_cut,
                                     DblVector& master_only_vars_cut) // EXPERIMENT
 {
-    for (size_t k = 0; k < candidates_.size(); ++k)
+    SyncCuts(master);
+
+    std::vector<int> bound_ids;
+    std::vector<char> bound_types;
+    std::vector<double> bound_values;
+    double total_distance = 0;
+    double segment_rhs = 0;
+    for (size_t i = 0; i < candidates_.size(); ++i)
     {
-        solver_->chg_rhs(candidates_distance_rows_[k], x_out.at(candidates_[k].first));
+        const auto& [name, id] = candidates_[i];
+        const double in = x_in.at(name);
+        const double out = x_out.at(name);
+
+        // Box between x_in and x_out : fixes the candidates on which both points agree
+        bound_ids.insert(bound_ids.end(), {id, id});
+        bound_types.insert(bound_types.end(), {'L', 'U'});
+        bound_values.insert(bound_values.end(), {std::min(in, out), std::max(in, out)});
+
+        const double s = (out > in) ? 1.0 : ((out < in) ? -1.0 : 0.0);
+        if (s != segment_coefs_[i])
+        {
+            solver_->chg_coef(segment_row_, id, s);
+            segment_coefs_[i] = s;
+        }
+        segment_rhs += s * in;
+        total_distance += std::abs(out - in);
     }
-    for (size_t j = 0; j < master_only_cols_.size(); ++j)
-    {
-        solver_->chg_rhs(master_only_distance_rows_[j], master_only_vars_out[j]);
-    }
-    solver_->chg_rhs(cardinality_row_, static_cast<double>(target_sum));
+    last_distance_ = total_distance;
+    last_k_ = std::llround(alpha * total_distance);
+
+    solver_->chg_bounds(bound_ids, bound_types, bound_values);
+    solver_->chg_rhs(segment_row_, static_cast<double>(last_k_) + segment_rhs);
 
     if (solver_->solve_mip() != SOLVER_STATUS::OPTIMAL)
     {

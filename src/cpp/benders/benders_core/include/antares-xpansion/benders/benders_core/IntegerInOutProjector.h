@@ -2,18 +2,20 @@
 
 // EXPERIMENT : integer in-out stabilization
 //
-// Projection problem used by the integer in-out stabilization. Given the master
-// solution x_out and a target X for the sum of the candidates (structure.txt
-// variables), it finds an integer point x, feasible for the master constraints,
-// such that sum(x) = X and minimizing the Hamming (L1) distance to x_out.
+// Projection problem used by the integer in-out stabilization. Given the best point so far
+// x_in and the master solution x_out, it finds an integer point x on the "discrete segment"
+// between them : candidates on which x_in and x_out agree keep their value, and exactly
+// k = round(alpha * sum_i |x_out_i - x_in_i|) steps are taken from x_in towards x_out (for
+// binaries : exactly k of the |D| differences are flipped). Among these points, the one chosen
+// minimizes the master objective (investment costs + thetas, current cuts included).
 //
-// The problem is a clone of the master (built once, objective replaced):
-//   min   sum_i (d+_i + d-_i)                           (candidates i)
-//       + eps * sum_j (d+_j + d-_j)                     (master-only variables j)
-//   s.t.  x_i - d+_i + d-_i = x_out_i                   (rhs updated each iteration)
-//         x_j - d+_j + d-_j = master_only_out_j         (rhs updated each iteration)
-//         sum_i x_i = X                                  (rhs updated each iteration)
-//         original master constraints (cuts never restrict x as thetas are freed)
+// The problem is a clone of the master (built once, kept in sync with the master cuts):
+//   min   master objective
+//   s.t.  min(x_in_i, x_out_i) <= x_i <= max(x_in_i, x_out_i)     (bounds updated each iteration)
+//         sum_i s_i * (x_i - x_in_i) = k,  s_i = sign(x_out_i - x_in_i)   (segment row)
+//         master constraints + cuts (thetas upper bound freed), x integer
+// As x_i lies between x_in_i and x_out_i, s_i * (x_i - x_in_i) = |x_i - x_in_i| : the segment row
+// is linear. For binaries it reads sum_{x_in=0} x_i + sum_{x_in=1} (1 - x_i) = k.
 
 #include <memory>
 #include <string>
@@ -32,25 +34,39 @@ public:
 
     /**
      * @brief Computes the integer separation point.
+     * @param master : used to copy the cuts added since the last call
      * @return false if the projection problem could not be solved to optimality
      * (x_cut and master_only_vars_cut are then left untouched)
      */
-    bool Project(const Point& x_out,
-                 const DblVector& master_only_vars_out,
-                 long long target_sum,
+    bool Project(const WorkerMaster& master,
+                 const Point& x_in,
+                 const Point& x_out,
+                 double alpha,
                  Point& x_cut,
                  DblVector& master_only_vars_cut);
 
+    // Values used at the last call to Project, for logging
+    [[nodiscard]] long long LastStepCount() const
+    {
+        return last_k_;
+    }
+
+    [[nodiscard]] double LastDistance() const
+    {
+        return last_distance_;
+    }
+
 private:
-    // Weight of the distance of master-only variables in the objective : only used to avoid
-    // arbitrary values for these variables, candidates distance must prevail
-    static constexpr double MASTER_ONLY_DISTANCE_WEIGHT = 1e-3;
+    // Copies the master rows (cuts) added since the last call. Master rows are only appended.
+    void SyncCuts(const WorkerMaster& master);
 
     std::shared_ptr<SolverAbstract> solver_;
     std::vector<std::pair<std::string, int>> candidates_; // name, column id
-    std::vector<int> candidates_distance_rows_;
+    std::vector<double> segment_coefs_;                   // current coefficients of segment row
     std::vector<int> master_only_cols_;
-    std::vector<int> master_only_distance_rows_;
     std::vector<bool> master_only_is_integer_;
-    int cardinality_row_ = -1;
+    int segment_row_ = -1;
+    int master_rows_synced_ = 0;
+    long long last_k_ = 0;
+    double last_distance_ = 0;
 };
